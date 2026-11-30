@@ -20,7 +20,7 @@ export const versionCommand = new Command("version")
         JSON.stringify(
           createMachineEnvelope({
             version,
-            commit: commit ?? null,
+            commit,
           }),
         ),
       );

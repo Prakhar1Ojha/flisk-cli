@@ -64,21 +64,36 @@ export function readSourceSha(packageDir) {
 	return sha || null;
 }
 
+/**
+ * Returns a copy of `env` with build/commit override variables removed so
+ * smoke checks verify that the installed package reads its own bundled markers.
+ */
+export function cleanSmokeEnv(env = process.env) {
+	const scrubbed = { ...env };
+	delete scrubbed.GITHUB_SHA;
+	delete scrubbed.FLISK_BUILD_COMMIT;
+	delete scrubbed.FLISK_BUILD_INFO_PATH;
+	delete scrubbed.FLISK_BUILD_INFO_FILE;
+	return scrubbed;
+}
+
 /** `flisk --version` output: the last non-empty stdout line, trimmed (notices go to stderr). */
-export function fliskVersion({ exec = execFileSync } = {}) {
-	const out = exec(commandPath("flisk"), ["--version"], { encoding: "utf8" });
+export function fliskVersion({ exec = execFileSync, env = process.env } = {}) {
+	const out = exec(commandPath("flisk"), ["--version"], {
+		encoding: "utf8",
+		env: cleanSmokeEnv(env),
+	});
 	return out.split("\n").map((line) => line.trim()).filter(Boolean).pop() ?? "";
 }
 
-/** `flisk version --json` output parsed as JSON, or null when the command could not run or emitted invalid JSON. */
-export function fliskVersionJson({ exec = execFileSync } = {}) {
-	try {
-		const out = exec(commandPath("flisk"), ["version", "--json"], { encoding: "utf8" });
-		const line = out.split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
-		return JSON.parse(line);
-	} catch {
-		return null;
-	}
+/** `flisk version --json` output parsed as JSON. Throws if the command fails or emits invalid JSON. */
+export function fliskVersionJson({ exec = execFileSync, env = process.env } = {}) {
+	const out = exec(commandPath("flisk"), ["version", "--json"], {
+		encoding: "utf8",
+		env: cleanSmokeEnv(env),
+	});
+	const line = out.split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
+	return JSON.parse(line);
 }
 
 /**

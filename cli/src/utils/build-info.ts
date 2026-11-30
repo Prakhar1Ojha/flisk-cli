@@ -34,12 +34,12 @@ function findBuildInfoFile(): string | null {
   const exeDir = dirname(process.execPath);
 
   const candidates = [
+    join(exeDir, "flisk-cli", "build-info.json"),
+    join(exeDir, "build-info.json"),
     join(cliRoot, "dist-bundle", "build-info.json"),
     join(distDir, "build-info.json"),
     join(cliRoot, "build-info.json"),
     join(__dirname, "build-info.json"),
-    join(exeDir, "flisk-cli", "build-info.json"),
-    join(exeDir, "build-info.json"),
     join(process.cwd(), "build-info.json"),
     join(process.cwd(), "node_modules", "@flisk-sh", "flisk", "build-info.json"),
   ];

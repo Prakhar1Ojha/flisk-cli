@@ -11,6 +11,7 @@ import {
   createDoctorReport,
   getDoctorExitCode,
 } from "../../utils/doctor-report.js";
+import { clearBuildInfoCache } from "../../utils/build-info.js";
 import { getHostPortPlan } from "../../utils/host-port-config.js";
 import {
   EnvUnreadableError,
@@ -282,6 +283,10 @@ describe("doctor JSON command", () => {
       errors: [],
     });
 
+    const originalBuildCommit = process.env.FLISK_BUILD_COMMIT;
+    process.env.FLISK_BUILD_COMMIT = "doctor-test-commit";
+    clearBuildInfoCache();
+
     try {
       Object.defineProperty(process, "platform", { configurable: true, value: "linux" });
 
@@ -304,8 +309,8 @@ describe("doctor JSON command", () => {
       // Failing checks are ordered before passing and skipped checks by orderDoctorResults
       expect(report.data.checks).toEqual([FAILING_CHECK, PASSING_CHECK, SKIPPED_CHECK]);
       expect(report.errors).toEqual([]);
-      expect(report.data.commit).toBeDefined();
-      expect(report.data.commitSha).toBeDefined();
+      expect(report.data.commit).toBe("doctor-test-commit");
+      expect(report.data.commitSha).toBe("doctor-test-commit");
 
       jsonRun.log.mockRestore();
       jsonRun.exit.mockRestore();
@@ -321,6 +326,12 @@ describe("doctor JSON command", () => {
       expect(textLines).toContain("Flisk Doctor");
       expect(textLines).toContain("Checking environment...");
     } finally {
+      if (originalBuildCommit !== undefined) {
+        process.env.FLISK_BUILD_COMMIT = originalBuildCommit;
+      } else {
+        delete process.env.FLISK_BUILD_COMMIT;
+      }
+      clearBuildInfoCache();
       Object.defineProperty(process, "platform", platform);
     }
   });

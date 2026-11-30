@@ -21,6 +21,13 @@ if [[ -z "${BUILD_COMMIT}" ]]; then
 fi
 readonly BUILD_COMMIT
 
+if [[ "${PUBLISH}" != "--publish-only" ]]; then
+  if [[ ! "${BUILD_COMMIT}" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+    echo "Valid Git commit SHA (7-40 hex chars) is required to build release binaries, got: '${BUILD_COMMIT}'" >&2
+    exit 1
+  fi
+fi
+
 if [[ "${PUBLISH}" != "--publish-only" ]] && ! command -v bun >/dev/null 2>&1; then
   echo "bun is required to build release binaries" >&2
   exit 1
@@ -34,9 +41,8 @@ fi
 build_target() {
   local target="$1"
   local output="$2"
-  local commit="${BUILD_COMMIT:-${FLISK_BUILD_COMMIT:-${SOURCE_COMMIT:-${GITHUB_SHA:-$(git rev-parse HEAD 2>/dev/null || echo "unknown")}}}}"
 
-  bun build --compile --define "process.env.FLISK_BUILD_COMMIT=\"${commit}\"" --target="${target}" --outfile="${RELEASE_DIR}/${output}" "${ROOT_DIR}/cli/src/cli.ts"
+  bun build --compile --define "process.env.FLISK_BUILD_COMMIT=\"${BUILD_COMMIT}\"" --target="${target}" --outfile="${RELEASE_DIR}/${output}" "${ROOT_DIR}/cli/src/cli.ts"
 }
 
 if [[ "${PUBLISH}" != "--publish-only" ]]; then
@@ -99,11 +105,13 @@ EOF
       exit 1
     fi
     echo "Smoke test passed: ${host_binary} project --yes"
-    version_json="$("${RELEASE_DIR}/${host_binary}" version --json 2>&1)" || {
-      echo "${version_json}" >&2
+    version_dir="$(mktemp -d)"
+    version_json="$(cd "${version_dir}" && env -u FLISK_BUILD_COMMIT -u GITHUB_SHA -u FLISK_BUILD_INFO_PATH -u FLISK_BUILD_INFO_FILE "${RELEASE_DIR}/${host_binary}" version --json)" || {
       echo "Smoke test failed: ${host_binary} version --json exited non-zero" >&2
+      rm -rf "${version_dir}"
       exit 1
     }
+    rm -rf "${version_dir}"
     commit_found="$(node -e '
       try {
         const parsed = JSON.parse(process.argv[1]);
@@ -111,8 +119,8 @@ EOF
         if (typeof c === "string") process.stdout.write(c.trim());
       } catch {}
     ' "${version_json}")"
-    if [[ -z "${commit_found}" || "${commit_found}" == "unknown" ]]; then
-      echo "Smoke test failed: ${host_binary} version --json has commit == \"${commit_found:-unknown}\"" >&2
+    if [[ "${commit_found}" != "${BUILD_COMMIT}" ]]; then
+      echo "Smoke test failed: ${host_binary} version --json reports commit \"${commit_found:-unknown}\", expected \"${BUILD_COMMIT}\"" >&2
       exit 1
     fi
     echo "Smoke test passed: ${host_binary} version --json reports commit ${commit_found}"

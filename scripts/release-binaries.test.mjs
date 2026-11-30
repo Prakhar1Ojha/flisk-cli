@@ -718,7 +718,12 @@ test("release-binaries.sh injects build-info and smoke-tests version --json (#13
   );
   assert.match(
     SCRIPT_SOURCE,
-    /Smoke test failed: \$\{host_binary\} version --json has commit == /,
-    "smoke test must fail if commit is unknown",
+    /Smoke test failed: \$\{host_binary\} version --json reports commit /,
+    "smoke test must fail if commit does not match BUILD_COMMIT",
+  );
+  assert.match(
+    SCRIPT_SOURCE,
+    /BUILD_COMMIT.*=~\s*\^\[0-9a-fA-F\]\{7,40\}\$/,
+    "must validate BUILD_COMMIT format up front",
   );
 });

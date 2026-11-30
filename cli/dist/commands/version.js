@@ -15,7 +15,7 @@ export const versionCommand = new Command("version")
     if (isJson) {
         console.log(JSON.stringify(createMachineEnvelope({
             version,
-            commit: commit ?? null,
+            commit,
         })));
         return;
     }
