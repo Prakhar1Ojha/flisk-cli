@@ -10,6 +10,7 @@ import {
 	BUNDLE_ENTRY,
 	checkSmoke,
 	fliskVersion,
+	fliskVersionJson,
 	globalPackageDir,
 	readBuildCommit,
 	readSourceSha,
@@ -132,6 +133,81 @@ test("markers of another commit fail (the 1.4.30 case)", () => {
 			`${BUILD_INFO} records commit ${other}, expected ${COMMIT}`,
 			`${SOURCE_SHA} records commit ${other}, expected ${COMMIT}`,
 		]);
+	} finally {
+		pkg.done();
+	}
+});
+
+test("fliskVersionJson parses the json envelope from stdout", () => {
+	const exec = () => '{"schemaVersion":1,"data":{"version":"1.4.99","commit":"0123456789abcdef0123456789abcdef01234567"},"errors":[]}\n';
+	assert.deepEqual(fliskVersionJson({ exec }), {
+		schemaVersion: 1,
+		data: { version: "1.4.99", commit: "0123456789abcdef0123456789abcdef01234567" },
+		errors: [],
+	});
+});
+
+test("fliskVersionJson returns null when exec throws or outputs invalid json", () => {
+	assert.equal(fliskVersionJson({ exec: () => { throw new Error("command failed"); } }), null);
+	assert.equal(fliskVersionJson({ exec: () => "not json\n" }), null);
+});
+
+test("flisk version --json with commit == unknown fails the release check", () => {
+	const pkg = installedPackage();
+	try {
+		assert.deepEqual(
+			smoke({
+				packageDir: pkg.dir,
+				versionJson: { schemaVersion: 1, data: { version: VERSION, commit: "unknown" }, errors: [] },
+			}),
+			['flisk version --json has commit == "unknown"'],
+		);
+	} finally {
+		pkg.done();
+	}
+});
+
+test("flisk version --json with mismatched commit fails the release check", () => {
+	const pkg = installedPackage();
+	const other = "9999999999999999999999999999999999999999";
+	try {
+		assert.deepEqual(
+			smoke({
+				packageDir: pkg.dir,
+				versionJson: { schemaVersion: 1, data: { version: VERSION, commit: other }, errors: [] },
+			}),
+			[`flisk version --json records commit ${other}, expected ${COMMIT}`],
+		);
+	} finally {
+		pkg.done();
+	}
+});
+
+test("flisk version --json failing to run reports failure in checkSmoke", () => {
+	const pkg = installedPackage();
+	try {
+		assert.deepEqual(
+			smoke({
+				packageDir: pkg.dir,
+				versionJson: null,
+			}),
+			["`flisk version --json` did not run or emitted invalid JSON"],
+		);
+	} finally {
+		pkg.done();
+	}
+});
+
+test("flisk version --json with correct commit passes release check", () => {
+	const pkg = installedPackage();
+	try {
+		assert.deepEqual(
+			smoke({
+				packageDir: pkg.dir,
+				versionJson: { schemaVersion: 1, data: { version: VERSION, commit: COMMIT }, errors: [] },
+			}),
+			[],
+		);
 	} finally {
 		pkg.done();
 	}

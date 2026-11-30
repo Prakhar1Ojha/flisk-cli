@@ -164,10 +164,10 @@ describe("build-info", () => {
     expect(getBuildCommit()).toBe("github-sha");
   });
 
-  it("getBuildCommit returns unknown when no commit is available", () => {
+  it("getBuildCommit returns null when no commit is available", () => {
     tempDir = mkdtempSync(join(tmpdir(), "flisk-build-test-"));
     process.env.FLISK_BUILD_INFO_PATH = join(tempDir, "missing.json");
 
-    expect(getBuildCommit()).toBe("unknown");
+    expect(getBuildCommit()).toBeNull();
   });
 });

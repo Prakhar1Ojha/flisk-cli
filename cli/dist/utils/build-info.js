@@ -18,11 +18,14 @@ function findBuildInfoFile() {
     }
     const cliRoot = resolve(__dirname, "..", "..");
     const distDir = resolve(__dirname, "..");
+    const exeDir = dirname(process.execPath);
     const candidates = [
         join(cliRoot, "dist-bundle", "build-info.json"),
         join(distDir, "build-info.json"),
         join(cliRoot, "build-info.json"),
         join(__dirname, "build-info.json"),
+        join(exeDir, "flisk-cli", "build-info.json"),
+        join(exeDir, "build-info.json"),
         join(process.cwd(), "build-info.json"),
         join(process.cwd(), "node_modules", "@flisk-sh", "flisk", "build-info.json"),
     ];
@@ -79,14 +82,20 @@ export function getBuildInfo(customPath) {
 }
 export function getBuildCommit(customPath) {
     if (process.env.FLISK_BUILD_COMMIT?.trim()) {
-        return process.env.FLISK_BUILD_COMMIT.trim();
+        const envCommit = process.env.FLISK_BUILD_COMMIT.trim();
+        if (envCommit !== "unknown") {
+            return envCommit;
+        }
     }
     const info = getBuildInfo(customPath);
     if (info?.commit && info.commit !== "unknown") {
         return info.commit;
     }
     if (process.env.GITHUB_SHA?.trim()) {
-        return process.env.GITHUB_SHA.trim();
+        const ghSha = process.env.GITHUB_SHA.trim();
+        if (ghSha !== "unknown") {
+            return ghSha;
+        }
     }
-    return "unknown";
+    return null;
 }

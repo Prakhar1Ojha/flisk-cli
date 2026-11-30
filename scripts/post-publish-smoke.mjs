@@ -70,17 +70,40 @@ export function fliskVersion({ exec = execFileSync } = {}) {
 	return out.split("\n").map((line) => line.trim()).filter(Boolean).pop() ?? "";
 }
 
+/** `flisk version --json` output parsed as JSON, or null when the command could not run or emitted invalid JSON. */
+export function fliskVersionJson({ exec = execFileSync } = {}) {
+	try {
+		const out = exec(commandPath("flisk"), ["version", "--json"], { encoding: "utf8" });
+		const line = out.split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
+		return JSON.parse(line);
+	} catch {
+		return null;
+	}
+}
+
 /**
  * Every problem with the globally installed package, as strings. `installed` is the
  * `flisk --version` output, or null when the command could not run.
  */
-export function checkSmoke({ expectedVersion, expectedCommit, installed, packageDir }) {
+export function checkSmoke({ expectedVersion, expectedCommit, installed, packageDir, versionJson }) {
 	const problems = [];
 	if (installed === null) {
 		problems.push("`flisk --version` did not run: the installed CLI does not start");
 	} else if (installed !== expectedVersion) {
 		// Whole-string compare, so 1.4.0 does not accept 11.4.0.
 		problems.push(`flisk --version printed "${installed}", expected "${expectedVersion}"`);
+	}
+	if (versionJson === null) {
+		problems.push("`flisk version --json` did not run or emitted invalid JSON");
+	} else if (versionJson !== undefined) {
+		const commit = versionJson?.data?.commit;
+		if (commit === "unknown") {
+			problems.push('flisk version --json has commit == "unknown"');
+		} else if (!commit) {
+			problems.push("flisk version --json has no commit SHA");
+		} else if (expectedCommit && commit !== expectedCommit) {
+			problems.push(`flisk version --json records commit ${commit}, expected ${expectedCommit}`);
+		}
 	}
 	if (!existsSync(join(packageDir, BUNDLE_ENTRY))) {
 		problems.push(`installed package has no ${BUNDLE_ENTRY}: the bundle step's output is missing`);
@@ -130,7 +153,20 @@ const main = () => {
 		console.error(`::warning::flisk --version failed to run: ${e?.message ?? e}`);
 	}
 
-	const problems = checkSmoke({ expectedVersion: version, expectedCommit, installed, packageDir });
+	let versionJson = null;
+	try {
+		versionJson = fliskVersionJson();
+	} catch (e) {
+		console.error(`::warning::flisk version --json failed to run: ${e?.message ?? e}`);
+	}
+
+	const problems = checkSmoke({
+		expectedVersion: version,
+		expectedCommit,
+		installed,
+		packageDir,
+		versionJson,
+	});
 	if (problems.length > 0) {
 		for (const problem of problems) console.error(`::error::${pkg}@${version}: ${problem}`);
 		process.exit(1);
