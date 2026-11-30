@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { captureExit, type ExitCapture, parseEnvelope } from "../../test-support/index.js";
 import type { CheckResult, DoctorAction } from "../../types/index.js";
 import { WEBCONTAINER_DOCS, WEBCONTAINER_UP_MESSAGE } from "../../utils/agent-host.js";
+import { clearBuildInfoCache } from "../../utils/build-info.js";
 import { checkCodingAgents } from "../../utils/doctor-agents.js";
 import { hasFailedActions } from "../../utils/doctor-fix.js";
 import {
@@ -11,7 +12,6 @@ import {
   createDoctorReport,
   getDoctorExitCode,
 } from "../../utils/doctor-report.js";
-import { clearBuildInfoCache } from "../../utils/build-info.js";
 import { getHostPortPlan } from "../../utils/host-port-config.js";
 import {
   EnvUnreadableError,

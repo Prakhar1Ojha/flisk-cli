@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 let buildInfoCache;
 export function clearBuildInfoCache() {
@@ -19,9 +19,11 @@ function findBuildInfoFile() {
     const cliRoot = resolve(__dirname, "..", "..");
     const distDir = resolve(__dirname, "..");
     const exeDir = dirname(process.execPath);
+    const isStandalone = !/^(node|bun)(\.exe)?$/i.test(basename(process.execPath));
     const candidates = [
-        join(exeDir, "flisk-cli", "build-info.json"),
-        join(exeDir, "build-info.json"),
+        ...(isStandalone
+            ? [join(exeDir, "flisk-cli", "build-info.json"), join(exeDir, "build-info.json")]
+            : []),
         join(cliRoot, "dist-bundle", "build-info.json"),
         join(distDir, "build-info.json"),
         join(cliRoot, "build-info.json"),
