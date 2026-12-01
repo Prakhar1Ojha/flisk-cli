@@ -26,7 +26,7 @@ export interface ContainerRow {
     fliskDir: string;
     state: string;
 }
-/** True when Docker reports a container's state as running. */
+/** True when Docker reports a container as running, restarting, or paused. */
 export declare function isContainerRunning(state: string): boolean;
 /** Parses the wide listing and the older two-column form used by `flisk down --purge`. */
 export declare function parseContainerRows(output: string): ContainerRow[];

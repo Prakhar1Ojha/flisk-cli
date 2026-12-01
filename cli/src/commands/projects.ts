@@ -10,7 +10,7 @@ import { MASTER_CONFIG_FILES } from "../utils/constants.js";
 import { createDiscoveryContext } from "../utils/discovery-context.js";
 import { findRunningFliskProjects } from "../utils/down-cleanup.js";
 import { errorFactories, FliskError, requireProjectRoot, runCommand } from "../utils/errors.js";
-import { formatCount } from "../utils/formatting.js";
+import { formatBytes, formatCount } from "../utils/formatting.js";
 import { createMachineEnvelope, writeMachineError } from "../utils/machine-output.js";
 import { findProjectRoot } from "../utils/paths.js";
 import { promptConfirm } from "../utils/prompt.js";
@@ -47,17 +47,16 @@ function printStaleProjectEntry(proj: StaleProject): void {
   if (!hasDockerObjects(proj)) {
     console.log(chalk.gray("  Docker objects: none (registry record only)"));
   }
-  if (proj.containerCount > 0) {
-    console.log(chalk.gray(`  Containers:     ${formatCount(proj.containerCount, "container")}`));
-  }
-  if (proj.volumeCount > 0) {
-    console.log(chalk.gray(`  Volumes:        ${formatCount(proj.volumeCount, "volume")}`));
-  }
-  if (proj.networkCount > 0) {
-    console.log(chalk.gray(`  Networks:       ${formatCount(proj.networkCount, "network")}`));
-  }
-  if (proj.imageCount > 0) {
-    console.log(chalk.gray(`  Images:         ${formatCount(proj.imageCount, "image")}`));
+  const counts: [string, number, string][] = [
+    ["Containers:", proj.containerCount, "container"],
+    ["Volumes:   ", proj.volumeCount, "volume"],
+    ["Networks:  ", proj.networkCount, "network"],
+    ["Images:    ", proj.imageCount, "image"],
+  ];
+  for (const [label, count, noun] of counts) {
+    if (count > 0) {
+      console.log(chalk.gray(`  ${label}     ${formatCount(count, noun)}`));
+    }
   }
   if (proj.estimatedSizeBytes > 0) {
     console.log(chalk.gray(`  Estimated Size: ${proj.estimatedSize}`));
@@ -71,6 +70,18 @@ function printStaleProjectEntry(proj: StaleProject): void {
     console.log();
   } else {
     console.log(chalk.cyan(`  Cleanup:        ${proj.cleanupCommand}\n`));
+  }
+}
+
+function sumEstimatedBytes(projects: StaleProject[]): number {
+  return projects.reduce((sum, proj) => sum + proj.estimatedSizeBytes, 0);
+}
+
+function printStaleSection(heading: string, projects: StaleProject[]): void {
+  if (projects.length === 0) return;
+  console.log(chalk.yellow(heading));
+  for (const proj of projects) {
+    printStaleProjectEntry(proj);
   }
 }
 
@@ -249,27 +260,16 @@ export const projectsCommand = attachNoPositionalHint(addYesOption(new Command("
 
         const stoppedProjects = report.staleProjects.filter((proj) => !proj.running);
         const runningProjects = report.staleProjects.filter((proj) => proj.running);
-        if (stoppedProjects.length > 0) {
-          console.log(
-            chalk.yellow(
-              `Found ${formatCount(stoppedProjects.length, "stale project")} (${report.totalSize} total space used):\n`,
-            ),
-          );
-          for (const proj of stoppedProjects) {
-            printStaleProjectEntry(proj);
-          }
-        }
-
-        if (runningProjects.length > 0) {
-          console.log(
-            chalk.yellow(
-              `Directory missing, containers still running (${formatCount(runningProjects.length, "project")}):\n`,
-            ),
-          );
-          for (const proj of runningProjects) {
-            printStaleProjectEntry(proj);
-          }
-        }
+        const stoppedSize = formatBytes(sumEstimatedBytes(stoppedProjects));
+        const runningBytes = sumEstimatedBytes(runningProjects);
+        printStaleSection(
+          `Found ${formatCount(stoppedProjects.length, "stale project")} (${stoppedSize} total space used):\n`,
+          stoppedProjects,
+        );
+        printStaleSection(
+          `Directory missing, containers still running (${formatCount(runningProjects.length, "project")}${runningBytes > 0 ? `, ${formatBytes(runningBytes)}` : ""}):\n`,
+          runningProjects,
+        );
 
         console.log(
           chalk.gray(

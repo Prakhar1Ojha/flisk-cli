@@ -98,9 +98,17 @@ describe("flisk projects --stale --prune confirmation", () => {
   });
 
   it("shows running: true/false in --stale text & JSON output and omits --prune for running projects (#198)", async () => {
-    const stoppedProj = stale("stopped-proj", true, 1, false);
-    const runningProj = stale("running-proj", true, 2, true);
-    runningProj.volumes = ["running_pg1", "running_pg2"];
+    const stoppedProj = {
+      ...stale("stopped-proj", true, 1, false),
+      estimatedSizeBytes: 10 * 1024 * 1024,
+      estimatedSize: "10.0 MB",
+    };
+    const runningProj = {
+      ...stale("running-proj", true, 2, true),
+      volumes: ["running_pg1", "running_pg2"],
+      estimatedSizeBytes: 200 * 1024 * 1024,
+      estimatedSize: "200.0 MB",
+    };
     mocks.findStaleProjects.mockReturnValue({
       staleProjects: [stoppedProj, runningProj],
       totalContainers: 1,
@@ -108,13 +116,18 @@ describe("flisk projects --stale --prune confirmation", () => {
       totalNetworks: 0,
       totalImages: 0,
       totalProjects: 2,
-      totalSize: "0 B",
+      totalSizeBytes: 210 * 1024 * 1024,
+      totalSize: "210.0 MB",
     });
 
     const textResult = await runProjects(["--stale"], false);
     expect(textResult.stdout).toContain("running: false");
     expect(textResult.stdout).toContain("running: true");
-    expect(textResult.stdout).toContain("Directory missing, containers still running");
+    expect(textResult.stdout).toContain("Found 1 stale project (10.0 MB total space used):");
+    expect(textResult.stdout).toContain(
+      "Directory missing, containers still running (1 project, 200.0 MB):",
+    );
+    expect(textResult.stdout).not.toContain("210.0 MB");
 
     const jsonResult = await runProjects(["--stale", "--json"], false);
     const envelope = parseEnvelope(jsonResult.stdout);

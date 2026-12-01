@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { isContainerRunning, parseContainerRows, parseImageRefs, parseNetworkRows, parseVolumeRows, readDockerListings, } from "./docker-listings.js";
 import { FliskError } from "./errors.js";
 import { formatBytes } from "./formatting.js";
-import { countArtifacts, listProjectArtifacts, removeProjectArtifacts, sharedInfraImageRefs, } from "./project-purge.js";
+import { countArtifacts, listActiveContainerNames, listProjectArtifacts, removeProjectArtifacts, sharedInfraImageRefs, } from "./project-purge.js";
 import { folderHoldsProject, forgetProject, isRecordStale, readProjectRecords, } from "./project-registry.js";
 const execFilePromise = promisify(execFile);
 const defaultRun = async (command, args) => {
@@ -287,8 +287,16 @@ export function pruneStaleProjects(staleProjects, options = {}) {
     const force = Boolean(options.force);
     const projects = [];
     const skippedRunning = [];
+    // Re-check live container states right before pruning so a stack started after `--stale` ran
+    // (e.g. while reading the prompt) cannot be force-removed and lose its volumes (#198).
+    const needLiveCheck = !force &&
+        staleProjects.some((stale) => stale.recorded && !stale.running && stale.containers.length > 0);
+    const liveActiveContainers = needLiveCheck
+        ? listActiveContainerNames(options.docker)
+        : new Set();
     for (const project of staleProjects.filter((stale) => stale.recorded)) {
-        if (project.running && !force) {
+        const isActiveNow = project.running || project.containers.some((name) => liveActiveContainers.has(name));
+        if (isActiveNow && !force) {
             skippedRunning.push(project.name);
             continue;
         }
@@ -297,7 +305,7 @@ export function pruneStaleProjects(staleProjects, options = {}) {
             volumes: project.volumes,
             networks: project.networks,
             images: project.images,
-        }, options.docker);
+        }, options.docker, { forceContainers: force });
         let recordError;
         if (result.kept.length === 0) {
             try {

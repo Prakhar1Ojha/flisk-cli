@@ -61,9 +61,10 @@ export function listingLines(output) {
         .map((line) => line.trim())
         .filter(Boolean);
 }
-/** True when Docker reports a container's state as running. */
+const ACTIVE_CONTAINER_STATES = new Set(["running", "restarting", "paused"]);
+/** True when Docker reports a container as running, restarting, or paused. */
 export function isContainerRunning(state) {
-    return state.trim().toLowerCase() === "running";
+    return ACTIVE_CONTAINER_STATES.has(state.trim().toLowerCase());
 }
 /** Parses the wide listing and the older two-column form used by `flisk down --purge`. */
 export function parseContainerRows(output) {

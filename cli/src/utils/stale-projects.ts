@@ -16,6 +16,7 @@ import { formatBytes } from "./formatting.js";
 import {
   countArtifacts,
   type DockerRun,
+  listActiveContainerNames,
   listProjectArtifacts,
   type ProjectArtifacts,
   type PurgeResult,
@@ -408,8 +409,18 @@ export function pruneStaleProjects(
   const force = Boolean(options.force);
   const projects: PrunedStaleProject[] = [];
   const skippedRunning: string[] = [];
+  // Re-check live container states right before pruning so a stack started after `--stale` ran
+  // (e.g. while reading the prompt) cannot be force-removed and lose its volumes (#198).
+  const needLiveCheck =
+    !force &&
+    staleProjects.some((stale) => stale.recorded && !stale.running && stale.containers.length > 0);
+  const liveActiveContainers = needLiveCheck
+    ? listActiveContainerNames(options.docker)
+    : new Set<string>();
   for (const project of staleProjects.filter((stale) => stale.recorded)) {
-    if (project.running && !force) {
+    const isActiveNow =
+      project.running || project.containers.some((name) => liveActiveContainers.has(name));
+    if (isActiveNow && !force) {
       skippedRunning.push(project.name);
       continue;
     }
@@ -421,6 +432,7 @@ export function pruneStaleProjects(
         images: project.images,
       },
       options.docker,
+      { forceContainers: force },
     );
     let recordError: string | undefined;
     if (result.kept.length === 0) {
