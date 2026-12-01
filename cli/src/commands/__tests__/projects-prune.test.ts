@@ -48,6 +48,18 @@ async function runProjects(args: string[], tty: boolean) {
   return runCommandInProcess(command, args, createTempDir("flisk-prune-confirm-"));
 }
 
+function mockStaleReport(staleProjects: ReturnType<typeof stale>[], totalSize = "0 B") {
+  mocks.findStaleProjects.mockReturnValue({
+    staleProjects,
+    totalContainers: staleProjects.reduce((n, p) => n + p.containerCount, 0),
+    totalVolumes: staleProjects.reduce((n, p) => n + p.volumeCount, 0),
+    totalNetworks: staleProjects.reduce((n, p) => n + p.networkCount, 0),
+    totalImages: staleProjects.reduce((n, p) => n + p.imageCount, 0),
+    totalProjects: staleProjects.length,
+    totalSize,
+  });
+}
+
 describe("flisk projects --stale --prune confirmation", () => {
   const originalTty = process.stdin.isTTY;
 
@@ -109,16 +121,7 @@ describe("flisk projects --stale --prune confirmation", () => {
       estimatedSizeBytes: 200 * 1024 * 1024,
       estimatedSize: "200.0 MB",
     };
-    mocks.findStaleProjects.mockReturnValue({
-      staleProjects: [stoppedProj, runningProj],
-      totalContainers: 1,
-      totalVolumes: 3,
-      totalNetworks: 0,
-      totalImages: 0,
-      totalProjects: 2,
-      totalSizeBytes: 210 * 1024 * 1024,
-      totalSize: "210.0 MB",
-    });
+    mockStaleReport([stoppedProj, runningProj], "210.0 MB");
 
     const textResult = await runProjects(["--stale"], false);
     expect(textResult.stdout).toContain("running: false");
@@ -139,15 +142,7 @@ describe("flisk projects --stale --prune confirmation", () => {
 
   it("excludes running projects from --prune --yes by default unless --force is passed (#198)", async () => {
     const runningProj = stale("running-proj", true, 1, true);
-    mocks.findStaleProjects.mockReturnValue({
-      staleProjects: [runningProj],
-      totalContainers: 1,
-      totalVolumes: 1,
-      totalNetworks: 0,
-      totalImages: 0,
-      totalProjects: 1,
-      totalSize: "0 B",
-    });
+    mockStaleReport([runningProj]);
     mocks.pruneStaleProjects.mockReturnValue({
       projects: [],
       skipped: [],
