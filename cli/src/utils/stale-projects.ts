@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { promisify } from "node:util";
 import {
+  isContainerRunning,
   parseContainerRows,
   parseImageRefs,
   parseNetworkRows,
@@ -54,6 +55,8 @@ export interface StaleProject {
    * the others are any Compose project whose folder is gone, which need not be Flisk's.
    */
   recorded: boolean;
+  /** True when at least one container belonging to this project is currently running. */
+  running: boolean;
   containerCount: number;
   volumeCount: number;
   networkCount: number;
@@ -241,6 +244,14 @@ export async function findStaleProjects(options?: {
       claimed.add(name);
   }
 
+  // Track currently running container names once so both recorded and unrecorded entries can tell
+  // active stacks apart from stopped leftovers (#198).
+  const runningContainers = new Set(
+    containerRows
+      .filter((row) => isContainerRunning(row.state))
+      .map((row) => row.names || row.id || "container"),
+  );
+
   // 1. Containers
   for (const {
     id,
@@ -336,6 +347,7 @@ export async function findStaleProjects(options?: {
     totalImages += p.images.length;
     totalSizeBytes += p.totalBytes;
 
+    const running = p.containers.some((name) => runningContainers.has(name));
     staleProjects.push({
       name: p.name,
       recordedPath: p.recordedPath,
@@ -344,17 +356,21 @@ export async function findStaleProjects(options?: {
       networks: p.networks,
       images: p.images,
       recorded,
+      running,
       containerCount: p.containers.length,
       volumeCount: p.volumes.length,
       networkCount: p.networks.length,
       imageCount: p.images.length,
       estimatedSizeBytes: p.totalBytes,
       estimatedSize: formatBytes(p.totalBytes),
-      // The folder is gone, so `flisk down` cannot run for it. --prune only deletes projects Flisk recorded; another
-      // Compose project may not be Flisk's at all, so its owner decides.
-      cleanupCommand: recorded
-        ? "flisk projects --stale --prune"
-        : `docker compose -p ${p.name} down`,
+      // Never point a project with running containers at `--prune`: the folder may only have been
+      // moved or renamed while the stack is still up (#198). Otherwise `--prune` only deletes Flisk
+      // recorded projects, and another Compose project gets its own `docker compose down` command.
+      cleanupCommand: running
+        ? ""
+        : recorded
+          ? "flisk projects --stale --prune"
+          : `docker compose -p ${p.name} down`,
     });
   }
 
@@ -379,17 +395,24 @@ export interface PrunedStaleProject {
 }
 
 /**
- * Deletes what {@link findStaleProjects} listed for each stale project `flisk up` recorded: containers, then volumes,
- * networks and images. Unrecorded ones are left alone and named in `skipped`. A project whose objects were all removed
- * is also dropped from the `flisk up` record, so it is not reported again.
+ * Deletes what {@link findStaleProjects} listed for each stopped stale project `flisk up` recorded: containers, then
+ * volumes, networks and images. Projects with running containers are excluded by default unless `force` is true (#198);
+ * unrecorded ones are left alone and named in `skipped`. A project whose objects were all removed is also dropped from
+ * the `flisk up` record, so it is not reported again.
  */
 export function pruneStaleProjects(
   staleProjects: StaleProject[],
-  options: { docker?: DockerRun; forget?: (name: string) => void } = {},
-): { projects: PrunedStaleProject[]; skipped: string[] } {
+  options: { docker?: DockerRun; forget?: (name: string) => void; force?: boolean } = {},
+): { projects: PrunedStaleProject[]; skipped: string[]; skippedRunning: string[] } {
   const forget = options.forget ?? ((name: string) => forgetProject(name));
+  const force = Boolean(options.force);
   const projects: PrunedStaleProject[] = [];
+  const skippedRunning: string[] = [];
   for (const project of staleProjects.filter((stale) => stale.recorded)) {
+    if (project.running && !force) {
+      skippedRunning.push(project.name);
+      continue;
+    }
     const result = removeProjectArtifacts(
       {
         containers: project.containers,
@@ -417,5 +440,6 @@ export function pruneStaleProjects(
   return {
     projects,
     skipped: staleProjects.filter((stale) => !stale.recorded).map((stale) => stale.name),
+    skippedRunning,
   };
 }
